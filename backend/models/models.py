@@ -2,18 +2,18 @@ from django.db import models
 from django.contrib.auth.models import User
 
 class MMSUser(models.Model):
-    user = models.OneToOneField(User, primary_key=True, on_delete=models.SET_NULL, related_name='mmsuser')
+    user = models.OneToOneField(User, primary_key=True, on_delete=models.CASCADE, related_name='mmsuser')
 
 class Organization(models.Model):
     name = models.CharField(max_length=255, unique=True)
     id = models.AutoField(primary_key=True)
 
 class OrganizationPermission(models.Model):
-    organization = models.ForeignKey(Organization, on_delete=models.SET_NULL)
-    user = models.ForeignKey(MMSUser)
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE)
+    user = models.ForeignKey(MMSUser, on_delete=models.CASCADE)
 
     class Meta:
-        contraints = [
+        constraints = [
             models.UniqueConstraint(
                 fields=['organization', 'user'],
                 name='user_in_org',
@@ -21,7 +21,7 @@ class OrganizationPermission(models.Model):
         ]
 
 class Meeting(models.Model):
-    organization = models.ForeignKey(Organization, on_delete=models.SET_NULL, related_name='meetings')
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name='meetings')
     quorum = models.IntegerField()
     scheduled_start = models.IntegerField()
     actual_start = models.IntegerField(default=0)
@@ -34,7 +34,7 @@ class Meeting(models.Model):
         return self.actual_end != 0
 
 class Motion(models.Model):
-    meeting = models.ForeignKey(Meeting, on_delete=models.SET_NULL)
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE)
     passed = models.BooleanField(default=False)
     binding = models.BooleanField(default=True)
     deletable = models.BooleanField(default=False)
@@ -49,7 +49,7 @@ class Motion(models.Model):
     votes_abstain = models.IntegerField(default=0)
     votes_against = models.IntegerField(default=0)
 
-    deleted_by = models.ForeignKey(Motion, on_delete=models.SET_NULL, null=True, blank=True)
+    deleted_by = models.ForeignKey('Motion', on_delete=models.SET_NULL, null=True, blank=True)
 
     def call(self, user, time):
         if self.called_at != 0:
@@ -71,23 +71,23 @@ class Motion(models.Model):
             self.votes.all().update(vote_code=4)
 
 class MotionAmendment(models.Model):
-    amended_motion = models.ForeignKey(Motion, on_delete=models.SET_NULL, related_name='amendments')
-    mover = models.ForeignKey(MMSUser, on_delete=models.SET_NULL)
-    seconder = models.ForeignKey(MMSUser, on_delete=models.SET_NULL)
+    amended_motion = models.ForeignKey(Motion, on_delete=models.CASCADE, related_name='amendments')
+    mover = models.ForeignKey(MMSUser, on_delete=models.SET_NULL, null=True, related_name='mover_set') # Allows null in case of user deletion
+    seconder = models.ForeignKey(MMSUser, on_delete=models.SET_NULL, null=True, related_name='seconder_set')
     original_text = models.TextField()
     new_text = models.TextField()
-    amendment_motion = models.ForeignKey(Motion, on_delete=models.SET_NULL)
+    amendment_motion = models.ForeignKey(Motion, on_delete=models.CASCADE)
 
 class Vote(models.Model):
-    user = models.ForeignKey(MMSUser, on_delete=models.SET_NULL, related_name='votes')
-    motion = models.ForeignKey(Motion, on_delete=models.SET_NULL, related_name='votes')
+    user = models.ForeignKey(MMSUser, on_delete=models.CASCADE, related_name='votes')
+    motion = models.ForeignKey(Motion, on_delete=models.CASCADE, related_name='votes')
     # 0 = unknown, 1 = for, 2 = abstain, 3 = against, 4 = deleted
     vote_code = models.IntegerField()
     timestamp = models.IntegerField()
 
 class Attendance(models.Model):
-    meeting = models.ForeignKey(Meeting, on_delete=models.SET_NULL)
-    user = models.ForeignKey(MMSUser, on_delete=models.SET_NULL)
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE)
+    user = models.ForeignKey(MMSUser, on_delete=models.CASCADE)
     attended = models.BooleanField(default=False)
     present = models.BooleanField(default=False)
     late = models.BooleanField(default=False)
@@ -108,7 +108,7 @@ class Attendance(models.Model):
         return total
 
     class Meta:
-        contraints = [
+        constraints = [
             models.UniqueConstraint(
                 fields=['meeting', 'user'],
                 name='user_in_meeting',
@@ -116,8 +116,8 @@ class Attendance(models.Model):
         ]
 
 class AttendanceAction(models.Model):
-    attendance = models.ForeignKey(Attendance, on_delete=models.SET_NULL, related_name='actions')
-    marker = models.ForeignKey(MMSUser, on_delete=models.SET_NULL)
+    attendance = models.ForeignKey(Attendance, on_delete=models.CASCADE, related_name='actions')
+    marker = models.ForeignKey(MMSUser, on_delete=models.SET_NULL, null=True) # Allowed to be null in case marker user is deleted
     prev_present = models.BooleanField()
     new_present = models.BooleanField()
     prev_late = models.BooleanField()
@@ -128,9 +128,9 @@ class AttendanceAction(models.Model):
 
 class MeetingEvent(models.Model):
     text = models.TextField()
-    user = models.ForeignKey(MMSUser, on_delete=models.SET_NULL)
+    user = models.ForeignKey(MMSUser, on_delete=models.CASCADE)
     timestamp = models.IntegerField()
-    meeting = models.ForeignKey(Meeting, on_delete=models.SET_NULL)
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE)
     attendance = models.ForeignKey(Attendance, on_delete=models.SET_NULL, null=True, blank=True)
     motion = models.ForeignKey(Motion, on_delete=models.SET_NULL, null=True, blank=True)
     amendment = models.ForeignKey(MotionAmendment, on_delete=models.SET_NULL, null=True, blank=True)
